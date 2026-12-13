@@ -1,0 +1,17 @@
+[package]
+name = "infragen-terraform"
+description = "Layered Terraform generator and brownfield importer for infragen"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+infragen-core.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+serde_json.workspace = true
+include_dir.workspace = true
+
+[lints]
+workspace = true

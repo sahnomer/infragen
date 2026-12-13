@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/infragen-core"]
+members = ["crates/infragen-core", "crates/infragen-terraform"]
 
 [workspace.package]
 version = "0.1.0"
@@ -10,6 +10,8 @@ license = "MIT OR Apache-2.0"
 
 
 [workspace.dependencies]
+infragen-core = { path = "crates/infragen-core" }
+
 anyhow = "1"
 thiserror = "2"
 serde = { version = "1", features = ["derive"] }
@@ -17,6 +19,7 @@ serde_json = { version = "1", features = ["preserve_order"] }
 serde_yaml_ng = "0.10"
 schemars = "1"
 ipnet = "2"
+include_dir = "0.7"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
