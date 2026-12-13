@@ -55,14 +55,16 @@ fi
 echo "== terraform fmt -check"
 terraform fmt -check -recursive "$out"
 
-jobs="${JOBS:-4}"
+jobs="${JOBS:-1}"  # the AWS provider is large; parallel starts can time out its plugin handshake
 echo "== terraform init -backend=false && terraform validate ($jobs in parallel)"
 check() {
   local dir="$1" rel="${1#"$2"/}" log
   if ! log="$(terraform -chdir="$dir" init -backend=false -input=false -no-color 2>&1)"; then
     printf 'FAIL init     %s\n%s\n' "$rel" "$(echo "$log" | tail -20)"; return 1
   fi
-  if ! log="$(terraform -chdir="$dir" validate -no-color 2>&1)"; then
+  # Retry once when the provider plugin fails to start (handshake timeouts under heavy parallel load).
+  if ! log="$(terraform -chdir="$dir" validate -no-color 2>&1)" \
+    && ! { grep -q "Failed to load plugin schemas" <<<"$log" && log="$(terraform -chdir="$dir" validate -no-color 2>&1)"; }; then
     printf 'FAIL validate %s\n%s\n' "$rel" "$(echo "$log" | head -40)"; return 1
   fi
   echo "ok   $rel"
