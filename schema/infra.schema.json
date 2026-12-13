@@ -1,0 +1,575 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "InfraSpec",
+  "description": "Infrastructure intent for one project.",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "description": "Spec format version. This build understands `1`.",
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 0
+    },
+    "project": {
+      "description": "Project slug (kebab-case). Used in resource names, tags and SSM paths.",
+      "type": "string"
+    },
+    "request": {
+      "description": "The plain-language request this spec captures, e.g. \"a public web API with a Postgres database\".",
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "region": {
+      "description": "Primary AWS region, e.g. `eu-west-1`.",
+      "type": "string"
+    },
+    "workloads": {
+      "description": "Things that run code.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Workload"
+      }
+    },
+    "data_stores": {
+      "description": "Things that hold state.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/DataStore"
+      },
+      "default": []
+    },
+    "nfr": {
+      "description": "Non-functional requirements of the primary environment.",
+      "$ref": "#/$defs/Nfr"
+    },
+    "budget": {
+      "description": "Monthly budget of the primary environment.",
+      "$ref": "#/$defs/Budget"
+    },
+    "environments": {
+      "description": "Deployment environments, each with optional overrides. Exactly one is primary.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/Environment"
+      }
+    },
+    "org": {
+      "description": "Organisational constraints: naming, tags, accounts, CI.",
+      "$ref": "#/$defs/Org"
+    },
+    "team": {
+      "description": "What the team operating the system already knows.",
+      "$ref": "#/$defs/Team",
+      "default": {
+        "runs_kubernetes": false,
+        "size": 3
+      }
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "project",
+    "region",
+    "workloads",
+    "nfr",
+    "budget",
+    "environments",
+    "org"
+  ],
+  "$defs": {
+    "Workload": {
+      "description": "A unit of compute.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "Workload name (kebab-case), unique within the spec.",
+          "type": "string"
+        },
+        "type": {
+          "description": "What kind of workload this is.",
+          "$ref": "#/$defs/WorkloadKind"
+        },
+        "cpu": {
+          "description": "vCPU hint per instance/task (Fargate sizes: 0.25, 0.5, 1, 2, 4, 8, 16).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "memory_mb": {
+          "description": "Memory hint per instance/task, in MiB.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "exposure": {
+          "description": "Whether the workload is reachable from the internet.",
+          "$ref": "#/$defs/Exposure",
+          "default": "internal"
+        },
+        "traffic": {
+          "description": "Expected load.",
+          "$ref": "#/$defs/Traffic",
+          "default": {
+            "shape": "steady",
+            "rps": 0.0
+          }
+        },
+        "internet_egress": {
+          "description": "Whether the workload calls the public internet (third-party APIs). AWS APIs can be\nreached through VPC endpoints instead.",
+          "type": "boolean",
+          "default": true
+        },
+        "max_duration_seconds": {
+          "description": "Longest single unit of work (request or job), in seconds. Matters for Lambda (15 min cap).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "port": {
+          "description": "Container port for HTTP workloads. Defaults to 8080.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint16",
+          "minimum": 0,
+          "maximum": 65535
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "type"
+      ]
+    },
+    "WorkloadKind": {
+      "oneOf": [
+        {
+          "description": "Long-running HTTP service packaged as a container. Portable across Lambda, ECS and EKS.",
+          "type": "string",
+          "const": "container-service"
+        },
+        {
+          "description": "HTTP API written for a serverless runtime (prefers Lambda when feasible).",
+          "type": "string",
+          "const": "serverless-api"
+        },
+        {
+          "description": "Queue consumer (background jobs).",
+          "type": "string",
+          "const": "worker"
+        },
+        {
+          "description": "Scheduled or triggered batch job.",
+          "type": "string",
+          "const": "batch"
+        },
+        {
+          "description": "Static assets (SPA, docs) served from object storage.",
+          "type": "string",
+          "const": "static-site"
+        }
+      ]
+    },
+    "Exposure": {
+      "oneOf": [
+        {
+          "description": "Reachable from the internet.",
+          "type": "string",
+          "const": "public"
+        },
+        {
+          "description": "Only reachable from inside the VPC / organisation.",
+          "type": "string",
+          "const": "internal"
+        }
+      ]
+    },
+    "Traffic": {
+      "description": "Expected load of a workload. For workers, `rps` means jobs per second.",
+      "type": "object",
+      "properties": {
+        "shape": {
+          "description": "How load varies over time.",
+          "$ref": "#/$defs/TrafficShape",
+          "default": "steady"
+        },
+        "rps": {
+          "description": "Typical (baseline) requests per second.",
+          "type": "number",
+          "format": "double",
+          "default": 0.0
+        },
+        "peak_rps": {
+          "description": "Peak requests per second. Required for `spiky`; defaults to `rps`.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        }
+      },
+      "additionalProperties": false
+    },
+    "TrafficShape": {
+      "oneOf": [
+        {
+          "description": "Roughly flat, or a gentle diurnal curve.",
+          "type": "string",
+          "const": "steady"
+        },
+        {
+          "description": "Long quiet periods with sudden bursts (events, launches, webhooks).",
+          "type": "string",
+          "const": "spiky"
+        },
+        {
+          "description": "Predictable windows (nightly jobs, business hours).",
+          "type": "string",
+          "const": "scheduled"
+        }
+      ]
+    },
+    "DataStore": {
+      "description": "A place where state lives.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "Store name (kebab-case), unique within the spec.",
+          "type": "string"
+        },
+        "engine": {
+          "description": "Engine the application is written against.",
+          "$ref": "#/$defs/StoreEngine"
+        },
+        "size_gb": {
+          "description": "Expected data size after one year, in GB.",
+          "type": "number",
+          "format": "double",
+          "default": 0.0
+        },
+        "read_ratio": {
+          "description": "Fraction of operations that are reads (0.0-1.0). Defaults to 0.8.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "engine"
+      ]
+    },
+    "StoreEngine": {
+      "type": "string",
+      "enum": [
+        "postgres",
+        "mysql",
+        "redis",
+        "dynamodb",
+        "s3"
+      ]
+    },
+    "Nfr": {
+      "description": "Non-functional requirements.",
+      "type": "object",
+      "properties": {
+        "availability": {
+          "description": "Monthly availability target of the user-facing path, in percent.",
+          "$ref": "#/$defs/Availability"
+        },
+        "rto_minutes": {
+          "description": "Recovery time objective for an in-region failure (instance, AZ, bad deploy), in minutes.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "rpo_minutes": {
+          "description": "Recovery point objective (maximum tolerated data loss), in minutes. `0` means no loss.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "compliance": {
+          "description": "Compliance profile the environment must satisfy.",
+          "$ref": "#/$defs/Compliance",
+          "default": "none"
+        },
+        "data_residency": {
+          "description": "Regions where data may be stored. Empty means unrestricted. Must include `region`.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": []
+        },
+        "regional_dr": {
+          "description": "Objectives for losing the whole primary region. Omit when a regional outage may be\nhandled by restoring from backups.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RegionalDr"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "availability",
+        "rto_minutes",
+        "rpo_minutes"
+      ]
+    },
+    "Availability": {
+      "description": "Monthly availability target in percent.",
+      "type": "number",
+      "enum": [
+        99.5,
+        99.9,
+        99.95,
+        99.99
+      ]
+    },
+    "Compliance": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "none"
+          ]
+        },
+        {
+          "description": "SOC 2: audit trail, change evidence, backups, threat detection.",
+          "type": "string",
+          "const": "soc2"
+        },
+        {
+          "description": "PCI DSS: segmentation, CMK encryption, WAF, 12-month logs, continuous config audit.",
+          "type": "string",
+          "const": "pci"
+        },
+        {
+          "description": "HIPAA-like: PHI handling (CMK, audit, backups); treated like PCI minus the WAF mandate.",
+          "type": "string",
+          "const": "hipaa-like"
+        }
+      ]
+    },
+    "RegionalDr": {
+      "description": "Recovery objectives for a full-region outage.",
+      "type": "object",
+      "properties": {
+        "rto_minutes": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "rpo_minutes": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "rto_minutes",
+        "rpo_minutes"
+      ]
+    },
+    "Budget": {
+      "type": "object",
+      "properties": {
+        "monthly_usd": {
+          "description": "Monthly budget in USD for the primary environment (other environments may override).",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "monthly_usd"
+      ]
+    },
+    "Environment": {
+      "description": "One deployment environment. Unset overrides inherit the top-level values.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "Environment name (kebab-case), e.g. `dev`, `staging`, `prod`.",
+          "type": "string"
+        },
+        "primary": {
+          "description": "The environment the top-level NFRs and budget describe. Defaults to the one named `prod`.",
+          "type": "boolean",
+          "default": false
+        },
+        "cidr": {
+          "description": "VPC CIDR allocated to this environment (RFC 1918, /16 to /22).",
+          "type": "string"
+        },
+        "account_id": {
+          "description": "AWS account id for this environment (multi-account setups). Placeholder if omitted.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "availability": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Availability"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "rto_minutes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "rpo_minutes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint32",
+          "minimum": 0
+        },
+        "compliance": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Compliance"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "monthly_budget_usd": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "traffic_scale": {
+          "description": "Multiplier applied to every workload's traffic (e.g. 0.05 for dev).",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "az_count": {
+          "description": "Pin the number of availability zones (cost control for non-production).",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint8",
+          "minimum": 0,
+          "maximum": 255
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "cidr"
+      ]
+    },
+    "Org": {
+      "description": "Organisational constraints.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "description": "Organisation slug (kebab-case), first token of most names.",
+          "type": "string"
+        },
+        "naming": {
+          "description": "Naming pattern. Tokens: `{org}`, `{project}`, `{env}`, `{component}`. Must end with `-{component}`.",
+          "type": "string",
+          "default": "{org}-{project}-{env}-{component}"
+        },
+        "mandatory_tags": {
+          "description": "Tags every resource must carry (in addition to Project/Environment/ManagedBy).",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {}
+        },
+        "accounts": {
+          "description": "One AWS account for all environments, or one account per environment.",
+          "$ref": "#/$defs/AccountStrategy",
+          "default": "single"
+        },
+        "github_repository": {
+          "description": "GitHub repository (`owner/name`) allowed to assume the CI roles through OIDC.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name"
+      ]
+    },
+    "AccountStrategy": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "single"
+          ]
+        },
+        {
+          "description": "One AWS account per environment (recommended for regulated workloads).",
+          "type": "string",
+          "const": "multi"
+        }
+      ]
+    },
+    "Team": {
+      "description": "What the operating team already knows.",
+      "type": "object",
+      "properties": {
+        "runs_kubernetes": {
+          "description": "The team already operates Kubernetes in production.",
+          "type": "boolean",
+          "default": false
+        },
+        "size": {
+          "description": "Engineers who will operate the platform.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "default": 3
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

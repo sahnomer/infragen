@@ -1,0 +1,74 @@
+# yaml-language-server: $schema=../schema/infra.schema.json
+#
+# infragen intent spec (schema_version 1). Describe WHAT you need; infragen decides HOW,
+# explains why, prices it, and generates layered Terraform.
+#
+#   infragen validate examples/infra.yaml
+#   infragen plan examples/infra.yaml --out plan/
+#   infragen generate examples/infra.yaml --out infra/
+schema_version: 1
+project: shop
+request: A public web API with a Postgres database, file uploads, background jobs and a nightly report
+region: eu-west-1
+
+workloads:
+  - name: api
+    type: container-service      # container-service | serverless-api | worker | batch | static-site
+    cpu: 0.5                     # vCPU (Fargate sizes: 0.25, 0.5, 1, 2, 4, 8, 16)
+    memory_mb: 1024
+    exposure: public             # public | internal
+    port: 8080
+    traffic:
+      shape: steady              # steady | spiky | scheduled
+      rps: 60                    # typical requests per second
+      peak_rps: 180              # required for spiky traffic
+    internet_egress: true        # calls third-party APIs (needs NAT)
+  - name: jobs
+    type: worker                 # consumes a queue
+    cpu: 0.25
+    memory_mb: 512
+    traffic: { shape: steady, rps: 2, peak_rps: 10 }
+    max_duration_seconds: 300
+    internet_egress: false
+  - name: nightly-report
+    type: batch
+    cpu: 0.5
+    memory_mb: 1024
+    traffic: { shape: scheduled, rps: 0 }
+    max_duration_seconds: 1200
+
+data_stores:
+  - { name: main, engine: postgres, size_gb: 80, read_ratio: 0.9 }   # postgres | mysql | redis | dynamodb | s3
+  - { name: uploads, engine: s3, size_gb: 200 }
+
+nfr:
+  availability: 99.9             # 99.5 | 99.9 | 99.95 | 99.99
+  rto_minutes: 30                # in-region recovery time objective
+  rpo_minutes: 5                 # 0 = no data loss (synchronous replication)
+  compliance: soc2               # none | soc2 | pci | hipaa-like
+  data_residency: [eu-west-1, eu-central-1]
+  # regional_dr: { rto_minutes: 240, rpo_minutes: 60 }   # survive losing the whole region
+
+budget:
+  monthly_usd: 2500              # prod budget; environments may override
+
+environments:
+  - name: dev
+    cidr: 10.10.0.0/16
+    availability: 99.5           # per-environment overrides of any NFR
+    monthly_budget_usd: 300
+    traffic_scale: 0.05
+  - name: prod
+    cidr: 10.20.0.0/16
+    primary: true                # decisions pinned across environments follow prod
+
+org:
+  name: acme
+  naming: "{org}-{project}-{env}-{component}"
+  accounts: single               # single | multi (then set account_id per environment)
+  mandatory_tags: { CostCenter: "1001", Owner: platform-team }
+  github_repository: acme/shop-infra
+
+team:
+  runs_kubernetes: false
+  size: 4
