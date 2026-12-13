@@ -28,7 +28,7 @@ if [[ $# -eq 0 ]]; then
 fi
 
 for v in "${variants[@]}"; do
-  args=()
+  args=() # expanded as ${args[@]+...}: bash 3.2 treats empty arrays as unset under set -u
   # The contradictory variant is infeasible by design: generate refuses (exit 2) until a
   # trade-off is accepted. Check the refusal, then accept the smallest relaxation that fits.
   if [[ "$v" == contradictory-requirements ]]; then
@@ -40,7 +40,7 @@ for v in "${variants[@]}"; do
     echo "ok   $v: generate refused the infeasible plan (exit 2)"
     args=(--accept-option availability-99.5+rto-15m)
   fi
-  "$bin" generate "$scenario/$v/requirements.yaml" --out "$out/$v" --date 2026-01-01 "${args[@]}" >/dev/null
+  "$bin" generate "$scenario/$v/requirements.yaml" --out "$out/$v" --date 2026-01-01 ${args[@]+"${args[@]}"} >/dev/null
 done
 
 # The documented example exercises paths the scenarios do not (S3 bucket, scheduled batch on ECS).
