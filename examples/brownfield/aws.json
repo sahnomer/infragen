@@ -1,0 +1,136 @@
+{
+  "_meta": {
+    "account_id": "111122223333",
+    "region": "eu-west-1",
+    "captured_at": "2026-12-01T09:00:00Z",
+    "note": "Console-built 'shop' stack: one prod VPC, a staging database, plus the usual click-ops leftovers."
+  },
+  "ec2:DescribeVpcs": {
+    "Vpcs": [
+      {"VpcId": "vpc-0a1b2c3d4e5f60001", "CidrBlock": "10.40.0.0/16", "IsDefault": false, "Tags": [{"Key": "Name", "Value": "shop-prod"}, {"Key": "Environment", "Value": "prod"}]},
+      {"VpcId": "vpc-0default000000001", "CidrBlock": "172.31.0.0/16", "IsDefault": true, "Tags": []}
+    ]
+  },
+  "ec2:DescribeSubnets": {
+    "Subnets": [
+      {"SubnetId": "subnet-0aaa00000000000a1", "VpcId": "vpc-0a1b2c3d4e5f60001", "CidrBlock": "10.40.0.0/24", "AvailabilityZone": "eu-west-1a", "MapPublicIpOnLaunch": true, "Tags": [{"Key": "Name", "Value": "shop-prod-public-a"}]},
+      {"SubnetId": "subnet-0aaa00000000000b1", "VpcId": "vpc-0a1b2c3d4e5f60001", "CidrBlock": "10.40.1.0/24", "AvailabilityZone": "eu-west-1b", "MapPublicIpOnLaunch": true, "Tags": [{"Key": "Name", "Value": "shop-prod-public-b"}]},
+      {"SubnetId": "subnet-0aaa00000000000a2", "VpcId": "vpc-0a1b2c3d4e5f60001", "CidrBlock": "10.40.10.0/24", "AvailabilityZone": "eu-west-1a", "MapPublicIpOnLaunch": true, "Tags": [{"Key": "Name", "Value": "shop-prod-app-a"}]},
+      {"SubnetId": "subnet-0aaa00000000000b2", "VpcId": "vpc-0a1b2c3d4e5f60001", "CidrBlock": "10.40.11.0/24", "AvailabilityZone": "eu-west-1b", "MapPublicIpOnLaunch": false, "Tags": [{"Key": "Name", "Value": "shop-prod-app-b"}]}
+    ]
+  },
+  "ec2:DescribeNatGateways": {
+    "NatGateways": [
+      {"NatGatewayId": "nat-0abc0000000000001", "SubnetId": "subnet-0aaa00000000000a1", "VpcId": "vpc-0a1b2c3d4e5f60001", "State": "available", "ConnectivityType": "public", "Tags": [{"Key": "Name", "Value": "shop-prod-nat"}]}
+    ]
+  },
+  "ec2:DescribeSecurityGroups": {
+    "SecurityGroups": [
+      {"GroupId": "sg-0web00000000000001", "GroupName": "shop-prod-alb", "Description": "ALB", "VpcId": "vpc-0a1b2c3d4e5f60001", "Tags": []},
+      {"GroupId": "sg-0app00000000000001", "GroupName": "shop-prod-app", "Description": "ECS tasks", "VpcId": "vpc-0a1b2c3d4e5f60001", "Tags": []},
+      {"GroupId": "sg-0db000000000000001", "GroupName": "shop-prod-db", "Description": "Postgres", "VpcId": "vpc-0a1b2c3d4e5f60001", "Tags": []},
+      {"GroupId": "sg-0bas00000000000001", "GroupName": "bastion", "Description": "launch-wizard-1", "VpcId": "vpc-0a1b2c3d4e5f60001", "Tags": []},
+      {"GroupId": "sg-0def00000000000001", "GroupName": "default", "Description": "default VPC security group", "VpcId": "vpc-0a1b2c3d4e5f60001", "Tags": []}
+    ]
+  },
+  "ec2:DescribeSecurityGroupRules": {
+    "SecurityGroupRules": [
+      {"SecurityGroupRuleId": "sgr-0000000000000001", "GroupId": "sg-0web00000000000001", "IsEgress": false, "IpProtocol": "tcp", "FromPort": 443, "ToPort": 443, "CidrIpv4": "0.0.0.0/0", "Description": "HTTPS"},
+      {"SecurityGroupRuleId": "sgr-0000000000000002", "GroupId": "sg-0web00000000000001", "IsEgress": false, "IpProtocol": "tcp", "FromPort": 80, "ToPort": 80, "CidrIpv4": "0.0.0.0/0", "Description": "HTTP"},
+      {"SecurityGroupRuleId": "sgr-0000000000000003", "GroupId": "sg-0app00000000000001", "IsEgress": false, "IpProtocol": "tcp", "FromPort": 8080, "ToPort": 8080, "ReferencedGroupInfo": {"GroupId": "sg-0web00000000000001"}},
+      {"SecurityGroupRuleId": "sgr-0000000000000004", "GroupId": "sg-0db000000000000001", "IsEgress": false, "IpProtocol": "tcp", "FromPort": 5432, "ToPort": 5432, "CidrIpv4": "0.0.0.0/0", "Description": "temp debug - remove"},
+      {"SecurityGroupRuleId": "sgr-0000000000000005", "GroupId": "sg-0bas00000000000001", "IsEgress": false, "IpProtocol": "tcp", "FromPort": 22, "ToPort": 22, "CidrIpv4": "0.0.0.0/0"},
+      {"SecurityGroupRuleId": "sgr-0000000000000006", "GroupId": "sg-0app00000000000001", "IsEgress": true, "IpProtocol": "-1", "CidrIpv4": "0.0.0.0/0"}
+    ]
+  },
+  "ec2:DescribeInstances": {
+    "Reservations": [
+      {"Instances": [
+        {"InstanceId": "i-0bastion000000001", "InstanceType": "t3.micro", "ImageId": "ami-0abcdef1234567890", "SubnetId": "subnet-0aaa00000000000a1", "PublicIpAddress": "203.0.113.10", "MetadataOptions": {"HttpTokens": "optional"}, "Tags": [{"Key": "Name", "Value": "bastion"}, {"Key": "Environment", "Value": "prod"}]}
+      ]}
+    ]
+  },
+  "rds:DescribeDBInstances": {
+    "DBInstances": [
+      {"DBInstanceIdentifier": "shop-prod-orders", "Engine": "postgres", "EngineVersion": "16.4", "DBInstanceClass": "db.m6g.large", "MultiAZ": true, "PubliclyAccessible": false, "StorageEncrypted": true, "BackupRetentionPeriod": 1, "DeletionProtection": false, "AllocatedStorage": 100, "TagList": [{"Key": "Environment", "Value": "prod"}, {"Key": "Owner", "Value": "orders-team"}]},
+      {"DBInstanceIdentifier": "shop-staging", "Engine": "postgres", "EngineVersion": "15.7", "DBInstanceClass": "db.t3.medium", "MultiAZ": false, "PubliclyAccessible": true, "StorageEncrypted": false, "BackupRetentionPeriod": 7, "DeletionProtection": false, "AllocatedStorage": 20, "MasterUserSecret": {"SecretArn": "arn:aws:secretsmanager:eu-west-1:111122223333:secret:rds!db-staging"}, "TagList": [{"Key": "Environment", "Value": "staging"}]}
+    ]
+  },
+  "s3:ListBuckets": {
+    "Buckets": [{"Name": "shop-prod-assets"}, {"Name": "shop-prod-logs-111122223333"}]
+  },
+  "s3:GetPublicAccessBlock": {
+    "shop-prod-assets": {"PublicAccessBlockConfiguration": {"BlockPublicAcls": true, "IgnorePublicAcls": true, "BlockPublicPolicy": false, "RestrictPublicBuckets": false}},
+    "shop-prod-logs-111122223333": {"PublicAccessBlockConfiguration": {"BlockPublicAcls": true, "IgnorePublicAcls": true, "BlockPublicPolicy": true, "RestrictPublicBuckets": true}}
+  },
+  "s3:GetBucketVersioning": {
+    "shop-prod-logs-111122223333": {"Status": "Enabled"}
+  },
+  "s3:GetBucketTagging": {
+    "shop-prod-assets": {"TagSet": [{"Key": "Environment", "Value": "prod"}]},
+    "shop-prod-logs-111122223333": {"TagSet": [{"Key": "Environment", "Value": "prod"}]}
+  },
+  "dynamodb:ListTables": {"TableNames": ["shop-prod-sessions"]},
+  "dynamodb:DescribeTable": {
+    "shop-prod-sessions": {"Table": {"TableName": "shop-prod-sessions", "BillingModeSummary": {"BillingMode": "PROVISIONED"}, "KeySchema": [{"AttributeName": "session_id", "KeyType": "HASH"}], "AttributeDefinitions": [{"AttributeName": "session_id", "AttributeType": "S"}], "DeletionProtectionEnabled": false}}
+  },
+  "dynamodb:DescribeContinuousBackups": {
+    "shop-prod-sessions": {"ContinuousBackupsDescription": {"PointInTimeRecoveryDescription": {"PointInTimeRecoveryStatus": "DISABLED"}}}
+  },
+  "dynamodb:ListTagsOfResource": {
+    "shop-prod-sessions": {"Tags": [{"Key": "Environment", "Value": "prod"}]}
+  },
+  "sqs:ListQueues": {
+    "QueueUrls": [
+      "https://sqs.eu-west-1.amazonaws.com/111122223333/shop-prod-jobs",
+      "https://sqs.eu-west-1.amazonaws.com/111122223333/shop-prod-jobs-dlq",
+      "https://sqs.eu-west-1.amazonaws.com/111122223333/legacy-emails"
+    ]
+  },
+  "sqs:GetQueueAttributes": {
+    "https://sqs.eu-west-1.amazonaws.com/111122223333/shop-prod-jobs": {"Attributes": {"QueueArn": "arn:aws:sqs:eu-west-1:111122223333:shop-prod-jobs", "VisibilityTimeout": "120", "SqsManagedSseEnabled": "true", "RedrivePolicy": "{\"deadLetterTargetArn\":\"arn:aws:sqs:eu-west-1:111122223333:shop-prod-jobs-dlq\",\"maxReceiveCount\":5}"}},
+    "https://sqs.eu-west-1.amazonaws.com/111122223333/shop-prod-jobs-dlq": {"Attributes": {"QueueArn": "arn:aws:sqs:eu-west-1:111122223333:shop-prod-jobs-dlq", "VisibilityTimeout": "30", "SqsManagedSseEnabled": "true"}},
+    "https://sqs.eu-west-1.amazonaws.com/111122223333/legacy-emails": {"Attributes": {"QueueArn": "arn:aws:sqs:eu-west-1:111122223333:legacy-emails", "VisibilityTimeout": "30", "SqsManagedSseEnabled": "false"}}
+  },
+  "sqs:ListQueueTags": {
+    "https://sqs.eu-west-1.amazonaws.com/111122223333/shop-prod-jobs": {"Tags": {"Environment": "prod"}},
+    "https://sqs.eu-west-1.amazonaws.com/111122223333/shop-prod-jobs-dlq": {"Tags": {"Environment": "prod"}}
+  },
+  "elbv2:DescribeLoadBalancers": {
+    "LoadBalancers": [
+      {"LoadBalancerArn": "arn:aws:elasticloadbalancing:eu-west-1:111122223333:loadbalancer/app/shop-prod/0123456789abcdef", "LoadBalancerName": "shop-prod", "Scheme": "internet-facing", "Type": "application", "VpcId": "vpc-0a1b2c3d4e5f60001", "AvailabilityZones": [{"ZoneName": "eu-west-1a", "SubnetId": "subnet-0aaa00000000000a1"}, {"ZoneName": "eu-west-1b", "SubnetId": "subnet-0aaa00000000000b1"}], "SecurityGroups": ["sg-0web00000000000001"]}
+    ]
+  },
+  "elbv2:DescribeListeners": {
+    "arn:aws:elasticloadbalancing:eu-west-1:111122223333:loadbalancer/app/shop-prod/0123456789abcdef": {"Listeners": [
+      {"ListenerArn": "arn:aws:elasticloadbalancing:eu-west-1:111122223333:listener/app/shop-prod/0123456789abcdef/1", "Port": 443, "Protocol": "HTTPS", "DefaultActions": [{"Type": "forward"}]},
+      {"ListenerArn": "arn:aws:elasticloadbalancing:eu-west-1:111122223333:listener/app/shop-prod/0123456789abcdef/2", "Port": 80, "Protocol": "HTTP", "DefaultActions": [{"Type": "forward"}]}
+    ]}
+  },
+  "ecs:DescribeClusters": {
+    "Clusters": [
+      {"ClusterName": "shop-prod", "ClusterArn": "arn:aws:ecs:eu-west-1:111122223333:cluster/shop-prod", "Settings": [{"Name": "containerInsights", "Value": "disabled"}], "Tags": [{"Key": "Environment", "Value": "prod"}]}
+    ]
+  },
+  "ecs:DescribeServices": {
+    "shop-prod": {"Services": [
+      {"ServiceName": "api", "TaskDefinition": "arn:aws:ecs:eu-west-1:111122223333:task-definition/shop-api:42", "DesiredCount": 3, "LaunchType": "FARGATE", "NetworkConfiguration": {"AwsvpcConfiguration": {"AssignPublicIp": "ENABLED"}}, "Tags": [{"Key": "Environment", "Value": "prod"}]}
+    ]}
+  },
+  "lambda:ListFunctions": {
+    "Functions": [
+      {"FunctionName": "shop-prod-thumbnailer", "Runtime": "python3.8", "Role": "arn:aws:iam::111122223333:role/shop-thumbnailer", "Handler": "app.handler", "MemorySize": 512, "Timeout": 30, "PackageType": "Zip"}
+    ]
+  },
+  "lambda:ListTags": {
+    "shop-prod-thumbnailer": {"Tags": {"Environment": "prod"}}
+  },
+  "cloudtrail:DescribeTrails": {"trailList": []},
+  "guardduty:ListDetectors": {"DetectorIds": []},
+  "logs:DescribeLogGroups": {
+    "logGroups": [
+      {"logGroupName": "/ecs/shop-api"},
+      {"logGroupName": "/aws/lambda/shop-prod-thumbnailer", "retentionInDays": 14}
+    ]
+  }
+}

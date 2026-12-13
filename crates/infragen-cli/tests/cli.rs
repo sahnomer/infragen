@@ -151,6 +151,26 @@ fn schema_and_validate() {
 }
 
 #[test]
+fn import_from_fixture_flags_critical_findings() {
+    let dir = tempfile::tempdir().unwrap();
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/brownfield/aws.json");
+    let (code, out, _) = run(bin()
+        .arg("import")
+        .arg("--fixture")
+        .arg(&fixture)
+        .arg("--out")
+        .arg(dir.path()));
+    assert_eq!(code, 3, "critical findings exit 3: {out}");
+    assert!(out.contains("[critical"));
+    assert!(dir.path().join("import/prod/data/imports.tf").is_file());
+    assert!(dir.path().join("import/findings.md").is_file());
+
+    let (code, _, err) = run(bin().args(["import", "--live"]));
+    assert_ne!(code, 0);
+    assert!(err.contains("not implemented"));
+}
+
+#[test]
 fn rules_lists_every_decision_in_order() {
     let (code, out, _) = run(bin().arg("rules"));
     assert_eq!(code, 0);

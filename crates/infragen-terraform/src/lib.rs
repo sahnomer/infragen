@@ -1,4 +1,4 @@
-//! Layered Terraform generation for infragen.
+//! Layered Terraform generation and brownfield import for infragen.
 //!
 //! Output layout:
 //!
@@ -12,6 +12,7 @@
 //!   .tflint.hcl
 //! ```
 
+pub mod brownfield;
 mod ci;
 mod docs;
 pub mod hcl;

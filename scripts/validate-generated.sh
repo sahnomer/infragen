@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Generates Terraform for every scenario variant and the documented example, then
+# Generates Terraform for every scenario variant (and the brownfield import fixture), then
 # runs `terraform fmt -check` and `terraform init -backend=false && terraform validate` on
 # every root module. Never touches AWS: no credentials, no plan, no apply.
 #
@@ -10,6 +10,7 @@ set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 scenario="$here/scenarios/architecture/web-app-with-db/fixtures"
+import_fixture="$here/examples/brownfield/aws.json"
 out="$(mktemp -d "${TMPDIR:-/tmp}/infragen-validate.XXXXXX")"
 [[ -n "${KEEP:-}" ]] || trap 'rm -rf "$out"' EXIT
 
@@ -44,6 +45,12 @@ done
 
 # The documented example exercises paths the scenarios do not (S3 bucket, scheduled batch on ECS).
 "$bin" generate "$here/examples/infra.yaml" --out "$out/example" --date 2026-01-01 >/dev/null
+
+if [[ -f "$import_fixture" ]]; then
+  set +e
+  "$bin" import --fixture "$import_fixture" --out "$out/brownfield" >/dev/null
+  set -e
+fi
 
 echo "== terraform fmt -check"
 terraform fmt -check -recursive "$out"

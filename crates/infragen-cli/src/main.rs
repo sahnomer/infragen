@@ -9,6 +9,7 @@ use infragen_core::engine::{Engine, Plan, Policy};
 use infragen_core::pricing::PriceTable;
 use infragen_core::render::{adr, cost, explain, mermaid, report};
 use infragen_core::spec::{self, InfraSpec};
+use infragen_terraform::brownfield;
 
 /// Exit code when the requirements cannot be met within budget.
 const EXIT_INFEASIBLE: u8 = 2;
@@ -91,6 +92,19 @@ enum Command {
     },
     /// List the decision rules, in evaluation order, with the inputs they read.
     Rules,
+    /// Adopt existing resources: import {} blocks, skeletons per layer, findings.
+    Import {
+        /// Offline inventory (aws.json, `service:Operation` shapes).
+        #[arg(long, conflicts_with = "live")]
+        fixture: Option<PathBuf>,
+        /// Discover live through the AWS SDK (not implemented: never calls AWS).
+        #[arg(long)]
+        live: bool,
+        #[arg(long)]
+        out: Option<PathBuf>,
+        #[arg(long, value_enum, default_value_t = Format::Text)]
+        format: Format,
+    },
 }
 
 fn main() -> ExitCode {
@@ -150,6 +164,12 @@ fn run(cli: Cli) -> Result<ExitCode> {
             }
             Ok(ExitCode::SUCCESS)
         }
+        Command::Import {
+            fixture,
+            live,
+            out,
+            format,
+        } => import_cmd(fixture.as_deref(), live, out.as_deref(), format),
     }
 }
 
@@ -298,6 +318,66 @@ fn explain_cmd(
     };
     print!("{text}");
     Ok(ExitCode::SUCCESS)
+}
+
+fn import_cmd(
+    fixture: Option<&Path>,
+    live: bool,
+    out: Option<&Path>,
+    format: Format,
+) -> Result<ExitCode> {
+    let inventory: Box<dyn brownfield::Inventory> = match (fixture, live) {
+        (Some(path), _) => Box::new(brownfield::FixtureInventory::from_path(path)?),
+        (None, true) => Box::new(brownfield::LiveInventory::default()),
+        (None, false) => {
+            bail!("pass --fixture <aws.json> (or --live, which is not implemented yet)")
+        }
+    };
+    let snapshot = inventory.snapshot()?;
+    let plan = brownfield::import::plan(&snapshot);
+    match format {
+        Format::Json => println!("{}", serde_json::to_string_pretty(&plan.findings)?),
+        Format::Text => {
+            println!(
+                "{}: {} resource(s) to adopt in account {} ({})",
+                inventory.source(),
+                plan.resources.len(),
+                plan.account_id,
+                plan.region
+            );
+            for layer in infragen_core::layer::Layer::ALL {
+                let n = plan.count(layer);
+                if n > 0 {
+                    println!("  {:<18} {n}", layer.as_str());
+                }
+            }
+            println!("\nfindings:");
+            for f in &plan.findings {
+                println!(
+                    "  [{:<8}] {:<11} {}: {}",
+                    f.severity, f.kind, f.resource, f.message
+                );
+            }
+        }
+    }
+    if let Some(dir) = out {
+        let output = brownfield::import::render(&plan, &inventory.source());
+        output.write_to(dir)?;
+        eprintln!(
+            "wrote import/ ({} files) to {}",
+            output.files.len(),
+            dir.display()
+        );
+    }
+    let critical = plan
+        .findings
+        .iter()
+        .any(|f| f.severity == brownfield::Severity::Critical);
+    Ok(if critical {
+        ExitCode::from(3)
+    } else {
+        ExitCode::SUCCESS
+    })
 }
 
 fn write(path: &Path, content: &str) -> Result<()> {
