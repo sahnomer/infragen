@@ -235,6 +235,8 @@ dependencies = [
  "include_dir",
  "infragen-core",
  "serde_json",
+ "serde_yaml_ng",
+ "tempfile",
  "thiserror",
 ]
 
