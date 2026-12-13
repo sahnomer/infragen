@@ -1,0 +1,14 @@
+/target
+.DS_Store
+
+# Terraform working files (never commit state or plans)
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+
+# Generated output from the README / validate commands
+/out
+/plan
+/infra
+/adopted
