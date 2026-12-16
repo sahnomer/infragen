@@ -342,3 +342,7 @@ These are stubbed or not yet implemented:
   ElastiCache data tiering.
 - **Price table refresh** from the AWS Price List API. Today the table is versioned and dated by hand.
 - **Policy-as-code gate** on the generated plan (for example conftest/OPA) in CI.
+
+## License
+
+[MIT](LICENSE)
